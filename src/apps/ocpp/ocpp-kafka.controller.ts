@@ -10,6 +10,7 @@ export class OcppKafkaController {
 
   @MessagePattern(KafkaTopics.OcppCall)
   callChargePoint(@Payload() payload: OCPP.Call) {
+    console.log("OcppCall payload", payload);
     return this.centralSystem.callChargePoint(payload);
   }
 }

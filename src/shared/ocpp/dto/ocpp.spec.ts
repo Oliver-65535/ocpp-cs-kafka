@@ -663,6 +663,13 @@ export namespace OCPP {
     DataTransfer = "DataTransfer",
   }
 
+  export const CallActionsWithoutResponse = [
+    CallAction.StatusNotification,
+    CallAction.MeterValues,
+    CallAction.DiagnosticsStatusNotification,
+    CallAction.FirmwareStatusNotification,
+  ];
+
   // Type mapping for request/response DTOs
   export interface CallTypeMap {
     RemoteStartTransaction: {

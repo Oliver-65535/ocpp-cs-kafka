@@ -28,6 +28,14 @@ export class CentralSystemService implements OnModuleInit, OnModuleDestroy {
       strictMode: true,
     });
 
+    this.server.auth((accept, reject, handshake) => {
+      // accept the incoming client
+      accept({
+        // anything passed to accept() will be attached as a 'session' property of the client.
+        sessionId: `${handshake.identity}`,
+      });
+    });
+
     this.server.on("client", async (client: RPCClient) => {
       const chargePointId = client.identity;
       if (!chargePointId) {
@@ -42,48 +50,35 @@ export class CentralSystemService implements OnModuleInit, OnModuleDestroy {
         req: { chargePointVendor: "Unknown", chargePointModel: "Unknown" },
       } satisfies OCPP.Event);
 
-      client.handle(
-        "BootNotification",
-        async ({ params }: { params?: Record<string, unknown> }) => {
-          if (!params) {
-            throw new Error("BootNotification params are required");
+      for (const action of Object.values(OCPP.CallAction)) {
+        client.handle(action, async (payload: { params?: any }) => {
+          const params = payload.params;
+          console.log(`${action} params`, params);
+
+          const event = OCPP.Event.create(chargePointId, action as any, params);
+
+          if (OCPP.CallActionsWithoutResponse.includes(action)) {
+            this.apiClient.emit(KafkaTopics.ChargePointEvent, event);
+            return {};
           }
+
           try {
-            const event = OCPP.Event.create(
-              chargePointId,
-              OCPP.CallAction.BootNotification,
-              params as any
-            );
             const response = await lastValueFrom(
-              this.apiClient.send<
-                OCPP.BootNotification.ResponseDto,
-                OCPP.Event
-              >(KafkaTopics.ApiChargePointEvent, event)
+              this.apiClient.send(KafkaTopics.ApiChargePointEvent, event)
             );
             return response;
           } catch (err) {
-            console.error("BootNotification handler error", err);
+            console.error(`${action} handler error`, err);
             throw err;
           }
-        }
-      );
+        });
+      }
 
+      // Override Heartbeat to handle it locally
       client.handle("Heartbeat", async () => {
+        console.log("Heartbeat");
         return { currentTime: new Date().toISOString() };
       });
-
-      client.handle(
-        "StatusNotification",
-        async ({ params }: { params?: Record<string, unknown> }) => {
-          const event = OCPP.Event.create(
-            chargePointId,
-            OCPP.CallAction.StatusNotification,
-            (params || {}) as any
-          );
-          this.apiClient.emit(KafkaTopics.ChargePointEvent, event);
-          return {};
-        }
-      );
     });
 
     await this.server.listen(port);
